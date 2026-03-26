@@ -1,60 +1,117 @@
-import './style.css'
-import javascriptLogo from './assets/javascript.svg'
-import viteLogo from './assets/vite.svg'
-import heroImg from './assets/hero.png'
-import { setupCounter } from './counter.js'
+import { Admin, Moderator, User, SuperAdmin, database } from "./classes.js";
 
-document.querySelector('#app').innerHTML = `
-<section id="center">
-  <div class="hero">
-    <img src="${heroImg}" class="base" width="170" height="179">
-    <img src="${javascriptLogo}" class="framework" alt="JavaScript logo"/>
-    <img src=${viteLogo} class="vite" alt="Vite logo" />
-  </div>
-  <div>
-    <h1>Get started</h1>
-    <p>Edit <code>src/main.js</code> and save to test <code>HMR</code></p>
-  </div>
-  <button id="counter" type="button" class="counter"></button>
-</section>
+database.addUser(new User(
+    'Alice',
+    'alice@example.com',
+    'password123'
+));
 
-<div class="ticks"></div>
+database.addUser(new Moderator(
+    'Bob',
+    'bob@example.com',
+    'password123'
+));
 
-<section id="next-steps">
-  <div id="docs">
-    <svg class="icon" role="presentation" aria-hidden="true"><use href="/icons.svg#documentation-icon"></use></svg>
-    <h2>Documentation</h2>
-    <p>Your questions, answered</p>
-    <ul>
-      <li>
-        <a href="https://vite.dev/" target="_blank">
-          <img class="logo" src=${viteLogo} alt="" />
-          Explore Vite
-        </a>
-      </li>
-      <li>
-        <a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript" target="_blank">
-          <img class="button-icon" src="${javascriptLogo}" alt="">
-          Learn more
-        </a>
-      </li>
-    </ul>
-  </div>
-  <div id="social">
-    <svg class="icon" role="presentation" aria-hidden="true"><use href="/icons.svg#social-icon"></use></svg>
-    <h2>Connect with us</h2>
-    <p>Join the Vite community</p>
-    <ul>
-      <li><a href="https://github.com/vitejs/vite" target="_blank"><svg class="button-icon" role="presentation" aria-hidden="true"><use href="/icons.svg#github-icon"></use></svg>GitHub</a></li>
-      <li><a href="https://chat.vite.dev/" target="_blank"><svg class="button-icon" role="presentation" aria-hidden="true"><use href="/icons.svg#discord-icon"></use></svg>Discord</a></li>
-      <li><a href="https://x.com/vite_js" target="_blank"><svg class="button-icon" role="presentation" aria-hidden="true"><use href="/icons.svg#x-icon"></use></svg>X.com</a></li>
-      <li><a href="https://bsky.app/profile/vite.dev" target="_blank"><svg class="button-icon" role="presentation" aria-hidden="true"><use href="/icons.svg#bluesky-icon"></use></svg>Bluesky</a></li>
-    </ul>
-  </div>
-</section>
+database.addUser(new Admin(
+    'Charlie',
+    'charlie@example.com',
+    'password123'
+));
 
-<div class="ticks"></div>
-<section id="spacer"></section>
-`
+database.addUser(new SuperAdmin(
+    'Dave',
+    'dave@example.com',
+    'password123'
+));
 
-setupCounter(document.querySelector('#counter'))
+let logged_as = null;
+
+function get_actions() {
+    let actions = [];
+    actions.push('Profile', "Change self password", 'Logout');
+
+    if (logged_as.getRole() === 'admin' || logged_as.getRole() === 'superadmin') {
+        actions.push('Delete user', 'Reset password');
+    }
+    if (logged_as.getRole() === 'superadmin') {
+        actions.push('Create admin');
+    }
+    if (logged_as.getRole() === 'moderator') {
+        actions.push('Warn user', 'Mute user');
+    }
+
+    return actions;
+}
+
+function authenticate() {
+    const email = prompt('Enter your email:');
+    const password = prompt('Enter your password:');
+    const user = database.authenticateUser(email, password);
+    if (user) {
+        console.log(`Welcome, ${user.name}! You are logged in as a ${user.getRole()}.`);
+    } else {
+        console.log('Invalid email or password. Please try again.');
+    }
+    return user;
+}
+
+while (true) {
+    if (logged_as === null) {
+        logged_as = authenticate();
+    } else {
+        const actions = get_actions(logged_as);
+        let action = prompt(`Available actions: ${actions.join(', ')}. Please enter an action:`);
+        if (actions.includes(action)) {
+            console.log(`You selected: ${action}`);
+            
+            // Public actions
+            if (action === 'Logout') {
+                logged_as = null;
+                console.log('You have been logged out.');
+            }
+
+            if (action === 'Change self password') {
+                const newPassword = prompt('Enter your new password:');
+                logged_as.changePassword(newPassword);
+            }
+
+            if (action === 'Profile') {
+                console.log(logged_as.getInfo());
+            }
+            
+            // Superadmin actions
+            if (action === 'Create admin') {
+                const newAdminEmail = prompt('Enter the email of the new admin:');
+                const newAdminPassword = prompt('Enter the password for the new admin:');
+                database.addUser(new Admin(newAdminEmail, newAdminEmail, newAdminPassword));
+            }
+
+            // Admin actions
+            if (action === 'Delete user') {
+                const emailToDelete = prompt('Enter the email of the user to delete:');
+                logged_as.deleteUser(database.getUserByEmail(emailToDelete));
+            }
+
+            if (action === 'Reset password') {
+                const emailToReset = prompt('Enter the email of the user to reset password:');
+                const newPassword = prompt('Enter the new password:');
+                logged_as.resetPassword(database.getUserByEmail(emailToReset), newPassword);
+            }
+
+            // Moderator actions
+            if (action === 'Warn user') {
+                const emailToWarn = prompt('Enter the email of the user to warn:');
+                logged_as.warnUser(database.getUserByEmail(emailToWarn));
+            }
+
+            if (action === 'Mute user') {
+                const emailToMute = prompt('Enter the email of the user to mute:');
+                const duration = parseInt(prompt('Enter the duration of the mute in seconds:'));
+                logged_as.muteUser(database.getUserByEmail(emailToMute), duration);
+            }
+
+        } else {
+            console.log('Invalid action. Please try again.');
+        }
+    }
+}
